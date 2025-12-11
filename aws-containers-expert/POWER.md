@@ -11,7 +11,7 @@ keywords:
   - aws
   - fargate
   - eks
-author: AWS Labs
+author: Shawn OConnor
 license: Apache-2.0
 mcpServers:
   - eks
