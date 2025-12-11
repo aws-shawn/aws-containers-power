@@ -7,9 +7,8 @@
       ],
       "env": {
         "FASTMCP_LOG_LEVEL": "ERROR",
-        "AWS_PROFILE": "REPLACE_WITH_YOUR_AWS_PROFILE",
-        "AWS_REGION": "REPLACE_WITH_YOUR_AWS_REGION"
-      }
+        "AWS_PROFILE": "${env:AWS_PROFILE}",
+        "AWS_REGION": "${env:AWS_REGION}"      }
     },
     "ecs": {
       "command": "uvx",
@@ -20,9 +19,8 @@
       ],
       "env": {
         "FASTMCP_LOG_LEVEL": "ERROR",
-        "AWS_PROFILE": "REPLACE_WITH_YOUR_AWS_PROFILE",
-        "AWS_REGION": "REPLACE_WITH_YOUR_AWS_REGION"
-      }
+        "AWS_PROFILE": "${env:AWS_PROFILE}",
+        "AWS_REGION": "${env:AWS_REGION}"      }
     }
   }
 }

@@ -1,188 +1,222 @@
-# Kubernetes to ECS Migration Steering Guide
+# EKS to ECS Migration Steering Guide
 
-This guide provides a comprehensive, spec-driven approach for migrating containerized applications from Amazon EKS (Kubernetes) to Amazon ECS (Fargate), incorporating AWS best practices for security, monitoring, and operational excellence.
+This guide provides a secure, spec-driven approach for migrating containerized applications from Amazon EKS to Amazon ECS, leveraging MCP servers for best practices and AWS Well-Architected guidance.
+
+## 🚨 MANDATORY WORKFLOW
+
+**Before any migration work begins:**
+
+### Step 0: Create Migration Specification using the Kiro Spec System
+1. **Use Kiro Spec System** to create a detailed migration specification
+2. **Include security assessment** - How will secrets and sensitive data be handled?
+3. **Define success criteria** - Performance, security, and functional requirements
+4. **Plan rollback strategy** - How to revert if migration fails
+5. **Get explicit user approval** for the migration specification
+
+**Only proceed after spec is approved by user.**
 
 ## Overview
 
-The Kubernetes to ECS migration follows a structured, four-phase approach:
-1. **Assessment Phase**: Comprehensive inventory and analysis of current EKS deployment
-2. **Planning Phase**: Resource reuse strategy and migration plan development
-3. **Transformation Phase**: Conversion of Kubernetes manifests to ECS configurations
-4. **Deployment Phase**: ECS infrastructure deployment and validation
+EKS to ECS migration follows a secure, four-phase approach with MCP server guidance:
 
-This approach ensures:
-- Structured artifact management with version control
-- User approval gates to minimize agent interruptions
-- Adherence to AWS security and operational best practices
-- Comprehensive validation and rollback capabilities
-- Property-based testing for correctness verification
+1. **Discovery Phase**: EKS MCP server inventories current state
+2. **Planning Phase**: Both MCP servers provide architecture guidance  
+3. **Transformation Phase**: ECS MCP server guides secure conversion
+4. **Deployment Phase**: ECS MCP server ensures best practices deployment
 
-## Phase 1: Assessment and Inventory
+**Security Promise**: All operations use reference-only secret handling and require user approval for sensitive operations.
 
-### Step 1.1: Create Migration Artifacts Structure
+## Phase 1: Discovery and Assessment
 
-Before starting any assessment, create a structured folder hierarchy for all migration outputs:
+### Step 1.1: Initialize Migration Workspace
 
-```
-migration-artifacts-{timestamp}/
-├── 01-assessment/
-│   ├── inventory-data/
-│   ├── dependency-analysis/
-│   └── current-state-report.md
-├── 02-planning/
-│   ├── resource-strategy/
-│   ├── migration-plan/
-│   └── validation-rules/
-├── 03-transformation/
-│   ├── ecs-configurations/
-│   ├── infrastructure-templates/
-│   └── conversion-logs/
-├── 04-deployment/
-│   ├── deployment-logs/
-│   ├── validation-reports/
-│   └── rollback-procedures/
-└── README.md
+Create structured workspace for migration artifacts:
+
+```bash
+# Create timestamped migration workspace
+mkdir migration-eks-to-ecs-$(date +%Y%m%d-%H%M%S)
+cd migration-eks-to-ecs-*
+
+# Create phase directories
+mkdir -p {01-discovery,02-planning,03-transformation,04-deployment}
+mkdir -p 01-discovery/{inventory,security-assessment,dependencies}
+mkdir -p 02-planning/{architecture,resource-mapping,security-strategy}
+mkdir -p 03-transformation/{ecs-configs,terraform,validation}
+mkdir -p 04-deployment/{logs,monitoring,rollback}
 ```
 
-### Step 1.2: Execute Comprehensive EKS Inventory
+### Step 1.2: EKS Resource Discovery (Using EKS MCP Server)
 
-Create and execute an inventory script that discovers:
+**Use EKS MCP server to inventory current deployment:**
 
-**Kubernetes Resources**:
-- Deployments, Services, Ingresses
-- ConfigMaps, Secrets, ServiceAccounts
-- PersistentVolumes, PersistentVolumeClaims
-- NetworkPolicies, ResourceQuotas
-
-**AWS Dependencies**:
-- External Secrets Operator configurations
-- AWS Load Balancer Controller resources
-- IAM roles and policies (IRSA)
-- ECR repositories and image tags
-
-**Infrastructure Context**:
-- VPC and subnet configurations
-- Security groups and NACLs
-- Route tables and NAT gateways
-- Certificate Manager certificates
-
-**Example Inventory Script Structure**:
-```python
-def inventory_eks_cluster(cluster_name, namespace):
-    inventory = {
-        'cluster_info': get_cluster_info(cluster_name),
-        'kubernetes_resources': discover_k8s_resources(namespace),
-        'aws_dependencies': analyze_aws_dependencies(namespace),
-        'networking': analyze_networking_config(cluster_name),
-        'security': analyze_security_config(cluster_name, namespace)
-    }
-    return inventory
+```bash
+# Let EKS MCP server discover and analyze resources
+# MCP will provide:
+# - Cluster configuration and version
+# - Workload inventory (deployments, services, ingress)
+# - Security configuration (RBAC, network policies, service accounts)
+# - Resource utilization and performance metrics
+# - Dependencies and external integrations
 ```
 
-### Step 1.3: Generate Assessment Report
+**Key Discovery Areas:**
+- **Workloads**: Deployments, StatefulSets, DaemonSets, Jobs
+- **Networking**: Services, Ingress, NetworkPolicies
+- **Security**: ServiceAccounts, RBAC, Pod Security Standards
+- **Storage**: PersistentVolumes, StorageClasses
+- **Configuration**: ConfigMaps, Secrets (reference-only)
+- **Monitoring**: ServiceMonitors, PrometheusRules
 
-Create a structured assessment report that includes:
-- Current resource utilization and performance metrics
-- Security posture analysis
-- Dependency mapping and external service integrations
-- Cost analysis and optimization opportunities
-- Migration complexity assessment
+### Step 1.3: Security Assessment (Critical)
 
-**User Approval Gate**: Present the assessment report for user review and approval before proceeding.
+**Security validation using EKS MCP server:**
 
-## Phase 2: Migration Planning and Strategy
+```bash
+# Security posture analysis
+# - Container security configuration
+# - Network isolation assessment  
+# - Secret management review (NEVER read actual values)
+# - RBAC and IAM integration analysis
+# - Compliance posture evaluation
+```
 
-### Step 2.1: Resource Reuse Strategy Definition
+**🔒 Security Requirements:**
+- **Reference-only secrets**: Document secret ARNs/names, never values
+- **Network security**: Analyze but don't expose security group rules
+- **Access patterns**: Document IAM roles and policies by reference
+- **Compliance**: Identify security standards and requirements
 
-Prompt user for decisions on resource reuse vs. creation:
+### Step 1.4: Generate Discovery Report
 
-**ECS Infrastructure**:
-- Create new ECS cluster or use existing?
-- Cluster name and configuration preferences
-- Capacity provider strategy (Fargate vs. EC2)
+Create comprehensive assessment report:
 
-**Networking**:
-- Reuse existing VPC and subnets?
-- Create new security groups or modify existing?
-- Subnet placement strategy (public vs. private)
+```markdown
+# EKS Discovery Report
 
-**Load Balancing**:
-- Reuse existing ALB or create new?
-- Certificate strategy (existing ACM certs vs. new)
-- Domain and routing configuration
+## Cluster Overview
+- Cluster name, version, and configuration
+- Node groups and capacity
+- Networking configuration (VPC, subnets)
 
-**Storage and Secrets**:
-- ECR repository strategy
-- SSM Parameter Store organization
-- KMS key strategy for encryption
+## Workload Inventory  
+- Application deployments and their configurations
+- Resource requirements and utilization
+- Health check and monitoring configuration
 
-### Step 2.2: Migration Plan Development
+## Security Posture
+- Service account and RBAC configuration
+- Network policies and security groups
+- Secret management approach (reference-only)
+- Compliance and governance requirements
 
-Create a detailed migration plan that includes:
+## Dependencies
+- External services and integrations
+- Load balancers and ingress configuration
+- Storage and database dependencies
+- Monitoring and logging setup
 
-**Resource Mapping**:
+## Migration Complexity Assessment
+- Low/Medium/High complexity rating
+- Key challenges and considerations
+- Recommended migration approach
+```
+
+**🚨 User Approval Gate**: Present discovery report for review and approval before proceeding.
+
+## Phase 2: Architecture Planning
+
+### Step 2.1: ECS Architecture Design (Using ECS MCP Server)
+
+**Leverage ECS MCP server for architecture recommendations:**
+
+```bash
+# ECS MCP server provides:
+# - Optimal Fargate SKU recommendations
+# - Security-hardened task definition patterns
+# - Network architecture best practices
+# - Monitoring and logging configuration
+# - Auto-scaling and deployment strategies
+```
+
+**Architecture Decisions (User Input Required):**
+- **Compute Strategy**: Fargate vs EC2, capacity planning
+- **Networking**: VPC reuse vs new, subnet strategy, security groups
+- **Load Balancing**: ALB configuration, certificate management
+- **Storage**: EFS integration, temporary storage requirements
+- **Monitoring**: CloudWatch configuration, Container Insights
+
+### Step 2.2: Resource Mapping Strategy
+
+**Define conversion approach with MCP guidance:**
+
 ```yaml
-resource_mapping:
-  kubernetes_deployment: ecs_task_definition
-  kubernetes_service: ecs_service
-  kubernetes_ingress: alb_configuration
-  kubernetes_secrets: ssm_parameters
-  kubernetes_configmaps: ssm_parameters
+# Resource Mapping (EKS → ECS)
+kubernetes_deployment: ecs_task_definition + ecs_service
+kubernetes_service: alb_target_group + listener_rules  
+kubernetes_ingress: application_load_balancer
+kubernetes_configmap: ssm_parameters (String type)
+kubernetes_secret: ssm_parameters (SecureString type) # REFERENCE-ONLY
+kubernetes_serviceaccount: ecs_task_role + execution_role
+kubernetes_hpa: ecs_auto_scaling_policy
 ```
 
-**Conversion Rules**:
-- CPU/Memory conversion formulas
-- Fargate SKU optimization logic
-- Health check conversion mappings
-- Environment variable transformation
+### Step 2.3: Security Strategy Definition
 
-**Security Requirements**:
-- Non-root container configuration
-- Private subnet placement
-- Encryption requirements (storage, secrets)
-- IAM role and policy definitions
+**Security approach with user approval:**
 
-**User Approval Gate**: Present the migration plan for user review and approval.
+```markdown
+# Security Strategy
 
-## Phase 3: Resource Transformation
+## Secret Management
+- Strategy: reference-only (secure, recommended)
+- Source: Kubernetes secrets → SSM Parameter Store
+- Approach: Document ARNs/names, never copy actual values
+- Validation: Ensure no secret values in any generated files
 
-### Step 3.1: Kubernetes to ECS Conversion Engine
+## Network Security  
+- VPC: [Reuse existing / Create new]
+- Subnets: Private subnet placement for tasks
+- Security Groups: Least privilege access rules
+- Encryption: In-transit and at-rest encryption
 
-Implement conversion logic following these patterns:
+## IAM Strategy
+- Task Role: Application-level permissions
+- Execution Role: ECS service permissions  
+- Principle: Least privilege access
+- Integration: Existing IAM roles vs new roles
 
-#### CPU/Memory Conversion
-```python
-def convert_k8s_resources_to_fargate(k8s_resources):
-    """Convert Kubernetes resource specs to valid Fargate SKUs"""
-    cpu_millicores = parse_cpu_spec(k8s_resources.cpu)
-    memory_mib = parse_memory_spec(k8s_resources.memory)
-
-    # Convert to ECS units
-    ecs_cpu = int(cpu_millicores * 1.024)  # 1000m = 1024 ECS units
-    ecs_memory = memory_mib
-
-    # Find valid Fargate SKU
-    return calculate_optimal_fargate_sku(ecs_cpu, ecs_memory)
-
-FARGATE_SKUS = {
-    256: [512, 1024, 2048],
-    512: [1024, 2048, 3072, 4096],
-    1024: [2048, 3072, 4096, 5120, 6144, 7168, 8192],
-    2048: [4096, 5120, 6144, 7168, 8192, 9216, 10240, 11264, 12288, 13312, 14336, 15360, 16384],
-    4096: [8192, 9216, 10240, 11264, 12288, 13312, 14336, 15360, 16384, 17408, 18432, 19456, 20480, 21504, 22528, 23552, 24576, 25600, 26624, 27648, 28672, 29696, 30720]
-}
+## Compliance Requirements
+- [List applicable compliance frameworks]
+- [Security scanning and validation requirements]
+- [Audit and logging requirements]
 ```
 
-#### ECS Task Definition Generation
+**🚨 User Approval Gate**: Review and approve architecture and security strategy.
+
+## Phase 3: Secure Transformation
+
+### Step 3.1: ECS Configuration Generation (Using ECS MCP Server)
+
+**Generate ECS configurations with MCP server guidance:**
+
+```bash
+# ECS MCP server provides:
+# - Security-hardened task definitions
+# - Optimal resource allocation
+# - Best practices compliance
+# - Validation and error checking
+```
+
+**Task Definition Generation Pattern:**
 ```json
 {
   "family": "{app-name}",
   "networkMode": "awsvpc",
   "requiresCompatibilities": ["FARGATE"],
-  "cpu": "{cpu-units}",
-  "memory": "{memory-mib}",
-  "taskRoleArn": "{task-role-arn}",
-  "executionRoleArn": "{execution-role-arn}",
+  "cpu": "{optimized-cpu-units}",
+  "memory": "{optimized-memory}",
+  "taskRoleArn": "{least-privilege-task-role}",
+  "executionRoleArn": "{execution-role}",
   "containerDefinitions": [
     {
       "name": "{container-name}",
@@ -190,16 +224,10 @@ FARGATE_SKUS = {
       "essential": true,
       "user": "1001:1001",
       "readonlyRootFilesystem": true,
-      "portMappings": [
-        {
-          "containerPort": {port},
-          "protocol": "tcp"
-        }
-      ],
       "secrets": [
         {
           "name": "{env-var-name}",
-          "valueFrom": "arn:aws:ssm:{region}:{account}:parameter/{parameter-name}"
+          "valueFrom": "arn:aws:ssm:{region}:{account}:parameter/{param-name}"
         }
       ],
       "logConfiguration": {
@@ -223,49 +251,39 @@ FARGATE_SKUS = {
 }
 ```
 
-#### Security-Hardened Service Configuration
-```json
-{
-  "serviceName": "{app-name}",
-  "cluster": "{cluster-name}",
-  "taskDefinition": "{task-definition-arn}",
-  "desiredCount": {replica-count},
-  "launchType": "FARGATE",
-  "platformVersion": "1.4.0",
-  "networkConfiguration": {
-    "awsvpcConfiguration": {
-      "subnets": ["{private-subnet-1}", "{private-subnet-2}"],
-      "securityGroups": ["{security-group-id}"],
-      "assignPublicIp": "DISABLED"
+### Step 3.2: Security Validation (Critical)
+
+**Validate all generated configurations:**
+
+```python
+# Security Validation Function
+def validate_ecs_security(task_definition, service_config):
+    """Validate ECS configuration for security compliance"""
+    
+    security_checks = {
+        'no_root_user': check_non_root_user(task_definition),
+        'readonly_filesystem': check_readonly_filesystem(task_definition),
+        'private_subnets': check_private_subnet_placement(service_config),
+        'secrets_by_reference': validate_secret_references(task_definition),
+        'no_secret_values': scan_for_secret_values(task_definition),
+        'least_privilege_iam': validate_iam_permissions(task_definition),
+        'encryption_enabled': check_encryption_settings(task_definition)
     }
-  },
-  "loadBalancers": [
-    {
-      "targetGroupArn": "{target-group-arn}",
-      "containerName": "{container-name}",
-      "containerPort": {port}
-    }
-  ],
-  "deploymentConfiguration": {
-    "maximumPercent": 200,
-    "minimumHealthyPercent": 100,
-    "deploymentCircuitBreaker": {
-      "enable": true,
-      "rollback": true
-    }
-  },
-  "enableExecuteCommand": false,
-  "enableLogging": true
-}
+    
+    # Fail if any security check fails
+    failed_checks = [check for check, passed in security_checks.items() if not passed]
+    if failed_checks:
+        raise SecurityError(f"Security validation failed: {failed_checks}")
+    
+    return True
 ```
 
-### Step 3.2: Infrastructure as Code Generation
+### Step 3.3: Infrastructure as Code Generation
 
-Generate Terraform modules for repeatable deployments:
+**Generate Terraform with ECS MCP server best practices:**
 
-**Main Infrastructure Module**:
 ```hcl
-# ECS Cluster with Fargate
+# Security-hardened ECS infrastructure
 resource "aws_ecs_cluster" "main" {
   name = var.cluster_name
 
@@ -282,218 +300,158 @@ resource "aws_ecs_cluster" "main" {
       }
     }
   }
+
+  tags = var.tags
 }
 
-# Security-hardened task definition
-resource "aws_ecs_task_definition" "app" {
-  family                   = var.app_name
-  network_mode             = "awsvpc"
-  requires_compatibilities = ["FARGATE"]
-  cpu                      = var.cpu
-  memory                   = var.memory
-  task_role_arn            = aws_iam_role.task_role.arn
-  execution_role_arn       = aws_iam_role.execution_role.arn
-
-  container_definitions = jsonencode([
-    {
-      name      = var.app_name
-      image     = var.image_uri
-      essential = true
-      user      = "1001:1001"
-      readonlyRootFilesystem = true
-
-      portMappings = [
-        {
-          containerPort = var.container_port
-          protocol      = "tcp"
-        }
-      ]
-
-      secrets = var.secrets
-
-      logConfiguration = {
-        logDriver = "awslogs"
-        options = {
-          "awslogs-group"         = aws_cloudwatch_log_group.app.name
-          "awslogs-region"        = var.region
-          "awslogs-stream-prefix" = "ecs"
-          "awslogs-create-group"  = "true"
-        }
-      }
-
-      healthCheck = {
-        command     = ["CMD-SHELL", "curl -f http://localhost:${var.container_port}${var.health_check_path} || exit 1"]
-        interval    = 30
-        timeout     = 5
-        retries     = 3
-        startPeriod = 60
-      }
-    }
-  ])
-
-  # Enable ephemeral storage encryption
-  ephemeral_storage {
-    size_in_gib = 21
-  }
+# KMS encryption for logs
+resource "aws_kms_key" "logs" {
+  description             = "ECS logs encryption key"
+  deletion_window_in_days = 7
+  enable_key_rotation     = true
 }
 
-# IAM roles with least privilege
-resource "aws_iam_role" "task_role" {
-  name = "${var.app_name}-task-role"
-
-  assume_role_policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [
-      {
-        Action = "sts:AssumeRole"
-        Effect = "Allow"
-        Principal = {
-          Service = "ecs-tasks.amazonaws.com"
-        }
-      }
-    ]
-  })
-}
-
-# CloudWatch monitoring
+# CloudWatch log group with encryption
 resource "aws_cloudwatch_log_group" "app" {
   name              = "/ecs/${var.app_name}"
   retention_in_days = var.log_retention_days
   kms_key_id        = aws_kms_key.logs.arn
+
+  tags = var.tags
 }
 ```
+
+**🚨 User Approval Gate**: Review generated configurations and approve before deployment.
 
 ## Phase 4: Deployment and Validation
 
 ### Step 4.1: Pre-Deployment Validation
 
-Before deployment, validate:
+**Comprehensive validation using ECS MCP server:**
 
-**Security Compliance**:
-- No containers running as root
-- No elevated privileges or host access
-- Encryption enabled for storage and secrets
-- Private subnet placement
-- Security group least privilege
+```bash
+# Pre-deployment checks
+# - Task definition validation
+# - IAM role and policy validation
+# - Network configuration verification
+# - Security compliance verification
+# - Resource availability confirmation
+```
 
-**Resource Validation**:
-- Valid Fargate CPU/memory combinations
-- ECR image accessibility
-- IAM role permissions
-- VPC and subnet compatibility
+### Step 4.2: Phased Deployment Strategy
 
-**Configuration Validation**:
-- Health check endpoint accessibility
-- Environment variable completeness
-- Secret parameter availability
-- Load balancer configuration
+**Deploy with monitoring and rollback capability:**
 
-### Step 4.2: Deployment with Monitoring
-
-Deploy ECS infrastructure with comprehensive monitoring:
-
-**Deployment Steps**:
-1. Create SSM parameters for secrets
-2. Deploy ECS cluster and task definition
-3. Create and configure ALB and target groups
-4. Deploy ECS service with health checks
-5. Enable Container Insights and GuardDuty
-6. Configure CloudWatch dashboards and alarms
-
-**Monitoring Configuration**:
-```python
-def setup_comprehensive_monitoring(cluster_name, service_name):
-    # Enable Container Insights
-    enable_container_insights(cluster_name)
-
-    # Create CloudWatch dashboards
-    create_ecs_dashboard(cluster_name, service_name)
-
-    # Set up alarms
-    create_service_alarms(cluster_name, service_name)
-
-    # Enable GuardDuty Runtime Monitoring
-    enable_guardduty_runtime_monitoring(cluster_name)
-
-    # Configure log aggregation
-    setup_structured_logging(service_name)
+```bash
+# Deployment phases:
+# 1. Create ECS cluster and supporting infrastructure
+# 2. Deploy task definition (without service)
+# 3. Create and configure load balancer
+# 4. Deploy ECS service with minimal capacity
+# 5. Validate functionality and performance
+# 6. Scale to full capacity
+# 7. Update DNS/routing (if applicable)
 ```
 
 ### Step 4.3: Post-Deployment Validation
 
-Verify migration success:
+**Comprehensive validation with user approval:**
 
-**Functional Testing**:
-- All API endpoints accessible
-- Database connectivity preserved
-- External service integrations working
-- Performance metrics within acceptable ranges
+```markdown
+# Validation Checklist
 
-**Security Validation**:
-- Container security posture verified
-- Network isolation confirmed
-- Secret access properly restricted
-- Audit logging enabled
+## Functional Validation
+- [ ] Application starts successfully
+- [ ] Health checks passing
+- [ ] API endpoints accessible
+- [ ] Database connectivity working
+- [ ] External integrations functioning
 
-**Operational Readiness**:
-- Monitoring dashboards functional
-- Alerting rules configured
-- Auto-scaling policies active
-- Backup and recovery procedures documented
+## Security Validation  
+- [ ] Containers running as non-root
+- [ ] Network isolation confirmed
+- [ ] Secrets properly referenced (no values exposed)
+- [ ] IAM permissions working with least privilege
+- [ ] Encryption enabled for logs and storage
 
-## Best Practices Integration
+## Performance Validation
+- [ ] Response times within acceptable range
+- [ ] Resource utilization optimal
+- [ ] Auto-scaling policies working
+- [ ] Monitoring and alerting functional
 
-### Security Best Practices
-- **Container Security**: Non-root users, read-only filesystems, minimal base images
-- **Network Security**: Private subnets, security group least privilege, VPC endpoints
-- **Data Protection**: Encryption at rest and in transit, secure secret management
-- **Runtime Security**: GuardDuty integration, container image scanning
+## Operational Validation
+- [ ] Logging and monitoring configured
+- [ ] Backup and recovery procedures tested
+- [ ] Rollback procedures validated
+- [ ] Documentation updated
+```
 
-### Operational Excellence
-- **Monitoring**: Container Insights, structured logging, comprehensive dashboards
-- **Automation**: Infrastructure as Code, automated deployments, rollback procedures
-- **Scalability**: Auto-scaling policies, performance optimization, cost management
-- **Reliability**: Health checks, circuit breakers, multi-AZ deployment
+**🚨 Final User Approval**: Confirm migration success and approve completion.
 
-### Performance Optimization
-- **Resource Sizing**: Optimal Fargate SKU selection based on actual usage
-- **Launch Optimization**: Image optimization, task placement strategies
-- **Network Optimization**: ALB configuration, connection draining, health check tuning
-- **Cost Optimization**: Right-sizing recommendations, reserved capacity planning
+## Security Best Practices
 
-## Migration Validation and Testing
+### Secret Management
+- **Never read actual secret values** from Kubernetes or AWS
+- **Always use reference-only approach** with ARNs and parameter names
+- **Validate all outputs** to ensure no secret values are exposed
+- **Use SSM Parameter Store** with SecureString type for sensitive data
 
-### Property-Based Testing
-Implement property-based tests to verify:
-- Resource conversion accuracy
-- Security configuration compliance
-- Network configuration validity
-- Functional equivalence preservation
+### Network Security
+- **Deploy tasks in private subnets** only
+- **Use security groups** with least privilege access
+- **Enable VPC Flow Logs** for network monitoring
+- **Configure ALB** with proper SSL/TLS termination
 
-### Integration Testing
-- End-to-end migration workflow testing
-- AWS service integration validation
-- Rollback procedure verification
-- Performance benchmark comparison
-
-### Security Testing
-- Container security posture validation
-- Network isolation verification
-- Secret management compliance
-- Runtime security monitoring validation
+### Container Security
+- **Run containers as non-root** users (UID 1001 recommended)
+- **Enable read-only root filesystem** where possible
+- **Use minimal base images** and scan for vulnerabilities
+- **Enable Container Insights** for runtime monitoring
 
 ## Rollback Procedures
 
-### Rollback Strategy
-1. **Traffic Routing**: Immediate traffic redirection to original EKS deployment
-2. **Service Cleanup**: ECS service and task definition cleanup
-3. **Infrastructure Cleanup**: ALB, security groups, and other resources
-4. **Data Consistency**: Verify no data loss or corruption
-5. **Monitoring Restoration**: Restore original monitoring and alerting
-
-### Rollback Triggers
+### Immediate Rollback Triggers
 - Health check failures exceeding threshold
 - Performance degradation beyond acceptable limits
-- Security policy violations
+- Security policy violations detected
 - Critical functionality failures
 - User-initiated rollback request
+
+### Rollback Steps
+1. **Traffic Routing**: Redirect traffic back to EKS (if still running)
+2. **Service Scaling**: Scale ECS service to zero
+3. **Resource Cleanup**: Remove ECS resources if needed
+4. **Validation**: Confirm EKS functionality restored
+5. **Investigation**: Analyze failure causes for future improvement
+
+## MCP Server Integration
+
+### EKS MCP Server Usage
+- **Discovery**: Inventory existing resources and configurations
+- **Analysis**: Security posture and performance assessment
+- **Validation**: Kubernetes manifest validation and best practices
+- **Monitoring**: Resource utilization and health metrics
+
+### ECS MCP Server Usage  
+- **Architecture**: Optimal configuration recommendations
+- **Generation**: Task definition and service configuration
+- **Validation**: Security and best practices compliance
+- **Deployment**: Guided deployment with monitoring
+- **Optimization**: Performance tuning and cost optimization
+
+## Success Criteria
+
+### Migration Complete When:
+- [ ] All workloads successfully running on ECS
+- [ ] Performance meets or exceeds EKS baseline
+- [ ] Security posture maintained or improved
+- [ ] Monitoring and alerting fully functional
+- [ ] User acceptance testing passed
+- [ ] Documentation and runbooks updated
+- [ ] Team trained on ECS operations
+- [ ] Rollback procedures validated
+
+---
+
+**Remember**: This migration handles sensitive infrastructure and secrets. Always follow the structured workflow, security requirements, and approval gates to ensure safe, compliant operations.

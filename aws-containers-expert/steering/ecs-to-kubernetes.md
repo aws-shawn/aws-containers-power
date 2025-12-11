@@ -1,134 +1,247 @@
-# ECS to Kubernetes Transformation
+# ECS to EKS Migration Steering Guide
 
-This guide provides detailed instructions for transforming Amazon ECS services to Kubernetes manifests using the AWS Container Expert Power.
+This guide provides a secure, spec-driven approach for migrating containerized applications from Amazon ECS to Amazon EKS, leveraging MCP servers for best practices and AWS Well-Architected guidance.
+
+## 🚨 MANDATORY WORKFLOW
+
+**Before any migration work begins:**
+
+### Step 0: Create Migration Specification using the Kiro Spec System
+1. **Use Kiro Spec System** to create a detailed migration specification
+2. **Include security assessment** - How will secrets and sensitive data be handled?
+3. **Define success criteria** - Performance, security, and functional requirements
+4. **Plan rollback strategy** - How to revert if migration fails
+5. **Get explicit user approval** for the migration specification
+
+**Only proceed after spec is approved by user.**
 
 ## Overview
 
-The ECS to Kubernetes transformation converts:
-- ECS Task Definitions → Kubernetes Deployments
-- ECS Services → Kubernetes Services
-- Application Load Balancers → Kubernetes Ingress
-- ECS Secrets (Secrets Manager/SSM) → Kubernetes Secrets/ExternalSecrets
-- IAM Task Roles → Kubernetes ServiceAccounts with IRSA
+ECS to EKS migration follows a secure, four-phase approach with MCP server guidance:
 
-## Workflow
+1. **Discovery Phase**: ECS MCP server inventories current state
+2. **Planning Phase**: Both MCP servers provide architecture guidance
+3. **Transformation Phase**: EKS MCP server guides secure conversion
+4. **Deployment Phase**: EKS MCP server ensures best practices deployment
 
-### Step 1: Discover ECS Resources
+**Security Promise**: All operations use reference-only secret handling and require user approval for sensitive operations.
 
-Use the ECS MCP server to list available clusters:
+## Phase 1: Discovery and Assessment
 
-**MCP Tool**: `list_clusters`
-**Server**: `ecs`
-**Arguments**: `{ "region": "us-west-2" }`
+### Step 1.1: Initialize Migration Workspace
 
-Example request:
-```
-@AWS Container Expert List my ECS clusters in us-west-2
-```
+Create structured workspace for migration artifacts:
 
-The Power will call the ECS MCP server and display available clusters.
+```bash
+# Create timestamped migration workspace
+mkdir migration-ecs-to-eks-$(date +%Y%m%d-%H%M%S)
+cd migration-ecs-to-eks-*
 
-### Step 2: Retrieve Service Details
-
-Once you've identified the cluster and service, retrieve full details:
-
-**MCP Tool**: `describe_service`
-**Server**: `ecs`
-**Arguments**: 
-```json
-{
-  "cluster": "my-cluster",
-  "service": "my-service",
-  "region": "us-west-2"
-}
+# Create phase directories
+mkdir -p {01-discovery,02-planning,03-transformation,04-deployment}
+mkdir -p 01-discovery/{inventory,security-assessment,dependencies}
+mkdir -p 02-planning/{architecture,resource-mapping,security-strategy}
+mkdir -p 03-transformation/{k8s-manifests,helm-charts,validation}
+mkdir -p 04-deployment/{logs,monitoring,rollback}
 ```
 
-This returns:
-- Service configuration (desired count, deployment strategy)
-- Load balancer configuration
-- Network configuration
-- Task definition ARN
+### Step 1.2: ECS Resource Discovery (Using ECS MCP Server)
 
-### Step 3: Retrieve Task Definition
+**Use ECS MCP server to inventory current deployment:**
 
-Get the task definition details:
-
-**MCP Tool**: `describe_task_definition`
-**Server**: `ecs`
-**Arguments**:
-```json
-{
-  "taskDefinition": "arn:aws:ecs:us-west-2:123456789012:task-definition/my-task:1",
-  "region": "us-west-2"
-}
+```bash
+# Let ECS MCP server discover and analyze resources
+# MCP will provide:
+# - Cluster configuration and capacity providers
+# - Service definitions and deployment strategies
+# - Task definitions with container specifications
+# - Load balancer and networking configuration
+# - IAM roles and security configuration
+# - Auto-scaling and monitoring setup
 ```
 
-This returns:
-- Container definitions (image, ports, environment variables)
-- CPU and memory allocation
-- IAM roles (task role, execution role)
-- Secret references
-- Volume mounts
+**Key Discovery Areas:**
+- **Services**: Service definitions, desired count, deployment configuration
+- **Task Definitions**: Container specs, resource allocation, environment variables
+- **Networking**: VPC configuration, security groups, load balancers
+- **Security**: IAM roles, secret references (reference-only), encryption
+- **Storage**: EFS mounts, volume configurations
+- **Monitoring**: CloudWatch configuration, Container Insights
 
-### Step 4: Detect Secret Sources
+### Step 1.3: Security Assessment (Critical)
 
-Parse secret ARNs to determine source:
+**Security validation using ECS MCP server:**
 
-**Secrets Manager ARN format**:
-```
-arn:aws:secretsmanager:region:account:secret:secret-name-xxxxx
-```
-
-**SSM Parameter Store ARN format**:
-```
-arn:aws:ssm:region:account:parameter/path/to/parameter
-```
-
-**Detection logic**:
-```python
-if "secretsmanager" in arn:
-    source = "secrets_manager"
-elif "ssm" in arn and "parameter" in arn:
-    source = "ssm_parameter_store"
-    # Check if SecureString or String
-    if secret_type == "SecureString":
-        k8s_type = "Secret"
-    else:
-        k8s_type = "ConfigMap"
+```bash
+# Security posture analysis
+# - Container security configuration (user, filesystem, capabilities)
+# - Network isolation assessment (VPC, security groups, subnets)
+# - Secret management review (NEVER read actual values, only references)
+# - IAM role and policy analysis (task roles, execution roles)
+# - Compliance posture evaluation (encryption, logging, monitoring)
 ```
 
-### Step 5: Generate Kubernetes Deployment
+**🔒 Security Requirements:**
+- **Reference-only secrets**: Document secret ARNs/parameter names, never values
+- **Network security**: Analyze VPC and security group configuration by reference
+- **IAM analysis**: Document role ARNs and policy attachments, not inline policies
+- **Compliance**: Identify security standards and regulatory requirements
 
-Create a Deployment manifest with proper configuration:
+### Step 1.4: Generate Discovery Report
 
-**Critical Requirements**:
-1. **Selector labels MUST match** between Deployment and Service
-2. **Resource requests and limits** must be set
-3. **Container ports** must match Service targetPort
+Create comprehensive assessment report:
 
-**Template**:
+```markdown
+# ECS Discovery Report
+
+## Cluster Overview
+- Cluster name, capacity providers, and configuration
+- Service count and resource utilization
+- Networking configuration (VPC, subnets, security groups)
+
+## Service Inventory
+- Service definitions and deployment strategies
+- Container specifications and resource requirements
+- Health check and monitoring configuration
+- Auto-scaling policies and thresholds
+
+## Security Posture
+- IAM roles and policies (by reference)
+- Secret management approach (reference-only)
+- Network isolation and security groups
+- Encryption configuration (storage, transit, logs)
+
+## Dependencies
+- External services and integrations
+- Load balancers and target group configuration
+- Database and storage dependencies
+- Monitoring and logging infrastructure
+
+## Migration Complexity Assessment
+- Low/Medium/High complexity rating
+- Key challenges and Kubernetes-specific considerations
+- Recommended migration approach and timeline
+```
+
+**🚨 User Approval Gate**: Present discovery report for review and approval before proceeding.
+
+## Phase 2: Architecture Planning
+
+### Step 2.1: EKS Architecture Design (Using EKS MCP Server)
+
+**Leverage EKS MCP server for architecture recommendations:**
+
+```bash
+# EKS MCP server provides:
+# - Optimal cluster configuration and node group sizing
+# - Security-hardened Kubernetes manifest patterns
+# - Network architecture best practices (CNI, security groups)
+# - IRSA (IAM Roles for Service Accounts) configuration
+# - Ingress controller and load balancer strategies
+# - Monitoring and observability setup
+```
+
+**Architecture Decisions (User Input Required):**
+- **Cluster Strategy**: New EKS cluster vs existing, version selection
+- **Compute**: Managed node groups vs Fargate, instance types
+- **Networking**: VPC CNI configuration, subnet strategy, security groups
+- **Ingress**: AWS Load Balancer Controller vs other ingress solutions
+- **Storage**: EBS CSI driver, EFS integration, storage classes
+- **Monitoring**: Container Insights, Prometheus, logging strategy
+
+### Step 2.2: Resource Mapping Strategy
+
+**Define conversion approach with MCP guidance:**
+
+```yaml
+# Resource Mapping (ECS → EKS)
+ecs_task_definition: kubernetes_deployment + kubernetes_service
+ecs_service: kubernetes_service + kubernetes_ingress
+application_load_balancer: kubernetes_ingress + alb_annotations
+ecs_task_role: kubernetes_serviceaccount + irsa_annotations
+ecs_execution_role: kubernetes_serviceaccount (for image pulling)
+ssm_parameters: kubernetes_secrets + external_secrets_operator
+cloudwatch_logs: kubernetes_logging + fluent_bit_daemonset
+ecs_auto_scaling: kubernetes_hpa + cluster_autoscaler
+```
+
+### Step 2.3: Security Strategy Definition
+
+**Security approach with user approval:**
+
+```markdown
+# Security Strategy
+
+## Secret Management
+- Strategy: reference-only with External Secrets Operator (recommended)
+- Source: ECS secrets → Kubernetes External Secrets
+- Approach: Document ARNs/names, generate ExternalSecret resources
+- Validation: Ensure no secret values in any generated manifests
+
+## Network Security
+- VPC: [Reuse existing / Create new]
+- CNI: AWS VPC CNI with security group per pod (recommended)
+- Ingress: AWS Load Balancer Controller with WAF integration
+- Network Policies: Kubernetes NetworkPolicies for micro-segmentation
+
+## IAM Strategy
+- IRSA: IAM Roles for Service Accounts (recommended)
+- Service Accounts: One per application with least privilege
+- Pod Security: Pod Security Standards (restricted profile)
+- RBAC: Role-based access control for cluster operations
+
+## Compliance Requirements
+- [List applicable compliance frameworks]
+- [Pod security standards and admission controllers]
+- [Audit logging and monitoring requirements]
+```
+
+**🚨 User Approval Gate**: Review and approve architecture and security strategy.
+
+## Phase 3: Secure Transformation
+
+### Step 3.1: Kubernetes Manifest Generation (Using EKS MCP Server)
+
+**Generate Kubernetes manifests with MCP server guidance:**
+
+```bash
+# EKS MCP server provides:
+# - Security-hardened Deployment manifests
+# - Optimal resource requests and limits
+# - Best practices compliance (labels, annotations)
+# - IRSA configuration and validation
+```
+
+**Deployment Manifest Pattern:**
 ```yaml
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {service-name}
+  name: {app-name}
   namespace: {namespace}
   labels:
-    app: {service-name}
+    app: {app-name}
+    version: {version}
 spec:
-  replicas: {desired-count}
+  replicas: {replica-count}
   selector:
     matchLabels:
-      app: {service-name}  # CRITICAL: Must match Service selector
+      app: {app-name}
   template:
     metadata:
       labels:
-        app: {service-name}  # CRITICAL: Must match selector
+        app: {app-name}
+        version: {version}
     spec:
-      serviceAccountName: {service-name}-sa
+      serviceAccountName: {app-name}-sa
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
       containers:
       - name: {container-name}
-        image: {image}
+        image: {ecr-image-uri}
         ports:
         - containerPort: {port}
           protocol: TCP
@@ -137,7 +250,7 @@ spec:
           value: {env-var-value}
         envFrom:
         - secretRef:
-            name: {secret-name}
+            name: {app-name}-secrets
         resources:
           requests:
             cpu: {cpu-requests}
@@ -145,210 +258,35 @@ spec:
           limits:
             cpu: {cpu-limits}
             memory: {memory-limits}
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        livenessProbe:
+          httpGet:
+            path: {health-path}
+            port: {port}
+          initialDelaySeconds: 60
+          periodSeconds: 30
+        readinessProbe:
+          httpGet:
+            path: {health-path}
+            port: {port}
+          initialDelaySeconds: 30
+          periodSeconds: 10
 ```
 
-**Resource Conversion**:
-- ECS CPU units to Kubernetes: `{ecs_cpu} / 1024` (e.g., 256 → "250m", 1024 → "1")
-- ECS Memory to Kubernetes: `{ecs_memory}Mi` (e.g., 512 → "512Mi")
+### Step 3.2: External Secrets Configuration
 
-### Step 6: Generate Kubernetes Service
+**Generate External Secrets for secure secret management:**
 
-Create a Service manifest:
-
-**Template**:
-```yaml
-apiVersion: v1
-kind: Service
-metadata:
-  name: {service-name}
-  namespace: {namespace}
-  labels:
-    app: {service-name}
-spec:
-  type: ClusterIP  # Or LoadBalancer if no Ingress
-  selector:
-    app: {service-name}  # CRITICAL: Must match Deployment labels
-  ports:
-  - port: {service-port}
-    targetPort: {container-port}
-    protocol: TCP
-    name: http
-```
-
-### Step 7: Generate Ingress from ALB
-
-If the ECS service has an Application Load Balancer, generate an Ingress. **CRITICAL**: The approach differs significantly between traditional AWS Load Balancer Controller and EKS Auto Mode.
-
-#### Step 7a: Detect ALB Controller Type
-
-**Check for EKS Auto Mode**:
-```bash
-kubectl get crd ingressclassparams.eks.amazonaws.com
-```
-
-If this CRD exists, the cluster uses **EKS Auto Mode**. If not, it uses the **traditional AWS Load Balancer Controller**.
-
-#### Step 7b: EKS Auto Mode ALB Configuration (Recommended)
-
-**Parse ALB Configuration**:
-- Scheme (internet-facing or internal)
-- Target type (ip or instance)
-- Health check path and port
-- Listener configuration (HTTP/HTTPS)
-- Certificate ARN (for HTTPS)
-- **Subnet selection** (CRITICAL for internet-facing ALBs)
-
-**EKS Auto Mode Template**:
-
-**1. IngressClassParams**:
-```yaml
-apiVersion: eks.amazonaws.com/v1
-kind: IngressClassParams
-metadata:
-  name: alb
-spec:
-  scheme: {internet-facing|internal}
-  subnets:
-    ids:
-      - {public-subnet-1}  # For internet-facing ALBs
-      - {public-subnet-2}  # For internet-facing ALBs
-    # OR for internal ALBs:
-    # ids:
-    #   - {private-subnet-1}
-    #   - {private-subnet-2}
-  # Optional: Certificate for HTTPS
-  certificateARNs:
-    - {certificate-arn}
-  # Optional: Custom tags
-  tags:
-    Environment: production
-    Team: platform
-```
-
-**2. IngressClass**:
-```yaml
-apiVersion: networking.k8s.io/v1
-kind: IngressClass
-metadata:
-  name: alb
-  annotations:
-    ingressclass.kubernetes.io/is-default-class: "true"
-spec:
-  controller: eks.amazonaws.com/alb
-  parameters:
-    apiGroup: eks.amazonaws.com
-    kind: IngressClassParams
-    name: alb
-```
-
-**3. Ingress (Simplified)**:
-```yaml
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: {service-name}
-  namespace: {namespace}
-spec:
-  ingressClassName: alb
-  rules:
-  - http:
-      paths:
-      - path: /
-        pathType: Prefix
-        backend:
-          service:
-            name: {service-name}
-            port:
-              number: {service-port}
-```
-
-**CRITICAL Subnet Requirements for EKS Auto Mode**:
-- **Internet-facing ALBs**: MUST use public subnets tagged `kubernetes.io/role/elb: 1`
-- **Internal ALBs**: MUST use private subnets tagged `kubernetes.io/role/internal-elb: 1`
-- **Common Error**: Using private subnets for internet-facing ALBs causes connectivity failures
-
-**Subnet Discovery**:
-```bash
-# Find public subnets for internet-facing ALBs
-aws ec2 describe-subnets --region {region} \
-  --filters "Name=vpc-id,Values={vpc-id}" "Name=tag:kubernetes.io/role/elb,Values=1" \
-  --query 'Subnets[*].{SubnetId:SubnetId,AvailabilityZone:AvailabilityZone}'
-
-# Find private subnets for internal ALBs  
-aws ec2 describe-subnets --region {region} \
-  --filters "Name=vpc-id,Values={vpc-id}" "Name=tag:kubernetes.io/role/internal-elb,Values=1" \
-  --query 'Subnets[*].{SubnetId:SubnetId,AvailabilityZone:AvailabilityZone}'
-```
-
-#### Step 7c: Traditional AWS Load Balancer Controller (Legacy)
-
-**Traditional Template**:
-```yaml
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: {service-name}
-  namespace: {namespace}
-  annotations:
-    alb.ingress.kubernetes.io/scheme: {internet-facing|internal}
-    alb.ingress.kubernetes.io/target-type: ip
-    alb.ingress.kubernetes.io/subnets: {subnet-1},{subnet-2}
-    alb.ingress.kubernetes.io/healthcheck-path: {health-check-path}
-    alb.ingress.kubernetes.io/healthcheck-port: "{health-check-port}"
-    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}]'
-    # For HTTPS:
-    # alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS": 443}]'
-    # alb.ingress.kubernetes.io/certificate-arn: {certificate-arn}
-    # alb.ingress.kubernetes.io/ssl-policy: ELBSecurityPolicy-TLS-1-2-2017-01
-spec:
-  ingressClassName: alb
-  rules:
-  - http:
-      paths:
-      - path: /
-        pathType: Prefix
-        backend:
-          service:
-            name: {service-name}
-            port:
-              number: {service-port}
-```
-
-#### Step 7d: Configuration Migration Guide
-
-**When migrating from Traditional to EKS Auto Mode**:
-
-| Traditional Controller | EKS Auto Mode | Notes |
-|----------------------|---------------|-------|
-| `alb.ingress.kubernetes.io/scheme` | `IngressClassParams.spec.scheme` | Move to IngressClassParams |
-| `alb.ingress.kubernetes.io/subnets` | `IngressClassParams.spec.subnets.ids` | Move to IngressClassParams |
-| `alb.ingress.kubernetes.io/certificate-arn` | `IngressClassParams.spec.certificateARNs` | Array format, move to IngressClassParams |
-| `alb.ingress.kubernetes.io/target-type` | Not needed | EKS Auto Mode defaults to `ip` |
-| `alb.ingress.kubernetes.io/healthcheck-*` | Not supported | Use Service health check configuration |
-| `alb.ingress.kubernetes.io/listen-ports` | Not supported | Use IngressClassParams configuration |
-
-**Deprecated Annotations in EKS Auto Mode**:
-- `kubernetes.io/ingress.class` → Use `spec.ingressClassName`
-- `alb.ingress.kubernetes.io/group.name` → Use IngressClassParams grouping
-- `alb.ingress.kubernetes.io/waf-acl-id` → Not supported (use WAF v2)
-- `alb.ingress.kubernetes.io/auth-type: oidc` → Not supported
-
-**Prerequisites**: 
-- **EKS Auto Mode**: Enabled by default on EKS clusters with Auto Mode
-- **Traditional Controller**: AWS Load Balancer Controller must be installed manually
-
-### Step 8: Generate Secret Resources
-
-Based on the secrets strategy configuration:
-
-#### Option A: External Secrets (Default)
-
-**Template**:
 ```yaml
 apiVersion: external-secrets.io/v1beta1
 kind: ExternalSecret
 metadata:
-  name: {service-name}-secrets
+  name: {app-name}-secrets
   namespace: {namespace}
 spec:
   refreshInterval: 1h
@@ -356,238 +294,14 @@ spec:
     name: aws-secrets-manager
     kind: SecretStore
   target:
-    name: {service-name}-secrets
+    name: {app-name}-secrets
     creationPolicy: Owner
   data:
-  - secretKey: {key-name}
+  - secretKey: {env-var-name}
     remoteRef:
-      key: {secret-name}
-      property: {property}  # Optional
-```
-
-**Prerequisites**: External Secrets Operator must be installed.
-
-#### Option B: CSI Driver
-
-**Template**:
-```yaml
-apiVersion: secrets-store.csi.x-k8s.io/v1
-kind: SecretProviderClass
-metadata:
-  name: {service-name}-secrets
-  namespace: {namespace}
-spec:
-  provider: aws
-  parameters:
-    objects: |
-      - objectName: "{secret-arn}"
-        objectType: "secretsmanager"
-  secretObjects:
-  - secretName: {service-name}-secrets
-    type: Opaque
-    data:
-    - objectName: {secret-name}
-      key: {key-name}
-```
-
-**Prerequisites**: Secrets Store CSI Driver must be installed.
-
-#### Option C: SSM Parameters
-
-For SSM Parameter Store parameters:
-
-**SecureString → Secret**:
-```yaml
-apiVersion: v1
-kind: Secret
-metadata:
-  name: {service-name}-config
-  namespace: {namespace}
-type: Opaque
-data:
-  {key}: {base64-encoded-value}
-```
-
-**String → ConfigMap**:
-```yaml
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: {service-name}-config
-  namespace: {namespace}
-data:
-  {key}: {value}
-```
-
-### Step 9: Generate ServiceAccount with IRSA
-
-If the ECS task has an IAM task role, create a ServiceAccount:
-
-**Template**:
-```yaml
-apiVersion: v1
-kind: ServiceAccount
-metadata:
-  name: {service-name}-sa
-  namespace: {namespace}
-  annotations:
-    eks.amazonaws.com/role-arn: {iam-role-arn}
-```
-
-**Note**: The IAM role must have a trust policy allowing the EKS cluster's OIDC provider.
-
-### Step 10: Validate Generated Manifests
-
-Use the EKS MCP server to validate:
-
-**MCP Tool**: `validate_manifest`
-**Server**: `eks`
-**Arguments**:
-```json
-{
-  "manifest": "{yaml-content}",
-  "cluster": "my-eks-cluster",
-  "region": "us-west-2"
-}
-```
-
-**Validation Checks**:
-1. Syntax validation
-2. Selector label consistency
-3. Referenced secrets/configmaps exist
-4. Required controllers installed
-
-**MCP Tool**: `list_installed_controllers`
-**Server**: `eks`
-**Arguments**:
-```json
-{
-  "cluster": "my-eks-cluster",
-  "region": "us-west-2"
-}
-```
-
-Check for:
-- AWS Load Balancer Controller (if Ingress generated)
-- External Secrets Operator (if ExternalSecret generated)
-- Secrets Store CSI Driver (if SecretProviderClass generated)
-
-### Step 11: Write to Workspace
-
-Organize generated manifests in workspace:
-
-```
-output/
-├── {namespace}/
-│   ├── deployment.yaml
-│   ├── service.yaml
-│   ├── ingress.yaml
-│   ├── secrets.yaml
-│   └── serviceaccount.yaml
-└── README.md
-```
-
-Use Kiro file operations to write files.
-
-### Step 12: Deploy (Optional)
-
-If user requests deployment:
-
-**MCP Tool**: `apply_manifest`
-**Server**: `eks`
-**Arguments**:
-```json
-{
-  "manifest": "{yaml-content}",
-  "cluster": "my-eks-cluster",
-  "namespace": "{namespace}",
-  "region": "us-west-2"
-}
-```
-
-**Deployment Order** (CRITICAL):
-1. Namespace (if needed)
-2. ServiceAccount
-3. Secrets / ConfigMaps / ExternalSecrets
-4. Deployment
-5. Service
-6. Ingress
-
-**Monitor Deployment**:
-
-**MCP Tool**: `get_pod_status`
-**Server**: `eks`
-**Arguments**:
-```json
-{
-  "cluster": "my-eks-cluster",
-  "namespace": "{namespace}",
-  "labelSelector": "app={service-name}",
-  "region": "us-west-2"
-}
-```
-
-Poll until pods are Running.
-
-## Common Issues and Fixes
-
-### Issue 1: Selector Labels Mismatch
-
-**Problem**: Deployment and Service selector labels don't match.
-
-**Fix**: Ensure both use the same labels:
-```yaml
-# Deployment
-spec:
-  selector:
-    matchLabels:
-      app: my-service
-  template:
-    metadata:
-      labels:
-        app: my-service
-
-# Service
-spec:
-  selector:
-    app: my-service
-```
-
-### Issue 2: Missing Resource Limits
-
-**Problem**: Pods fail to schedule due to missing resource requests.
-
-**Fix**: Always set resource requests and limits:
-```yaml
-resources:
-  requests:
-    cpu: "250m"
-    memory: "512Mi"
-  limits:
-    cpu: "500m"
-    memory: "1Gi"
-```
-
-### Issue 3: ALB Controller Not Installed
-
-**Problem**: Ingress created but no ALB provisioned.
-
-**Fix**: Install AWS Load Balancer Controller:
-```bash
-helm repo add eks https://aws.github.io/eks-charts
-helm install aws-load-balancer-controller eks/aws-load-balancer-controller \
-  -n kube-system \
-  --set clusterName=my-cluster
-```
-
-### Issue 4: External Secrets Not Syncing
-
-**Problem**: ExternalSecret created but Secret not populated.
-
-**Fix**: 
-1. Verify External Secrets Operator is installed
-2. Create SecretStore:
-```yaml
+      key: {ssm-parameter-name}
+      property: {property-name}
+---
 apiVersion: external-secrets.io/v1beta1
 kind: SecretStore
 metadata:
@@ -597,204 +311,225 @@ spec:
   provider:
     aws:
       service: SecretsManager
-      region: us-west-2
+      region: {region}
       auth:
         jwt:
           serviceAccountRef:
-            name: external-secrets-sa
+            name: {app-name}-sa
 ```
 
-### Issue 5: IRSA Not Working
+### Step 3.3: IRSA Configuration
 
-**Problem**: ServiceAccount created but pods can't access AWS resources.
+**Generate ServiceAccount with IAM Role for Service Accounts:**
 
-**Fix**:
-1. Verify IAM role has trust policy for EKS OIDC provider
-2. Verify role ARN annotation is correct
-3. Check pod has correct service account
-
-### Issue 6: EKS Auto Mode ALB Connectivity Failures
-
-**Problem**: ALB created but external connectivity fails (timeouts, connection refused).
-
-**Root Cause**: Internet-facing ALB deployed in private subnets instead of public subnets.
-
-**Symptoms**:
-- ALB shows as "active" in AWS console
-- Target health shows "healthy"
-- External curl/browser requests timeout
-- Internal cluster connectivity works
-
-**Diagnosis**:
-```bash
-# Check ALB subnets
-aws elbv2 describe-load-balancers --region {region} \
-  --query 'LoadBalancers[?contains(DNSName, `{alb-name}`)].{Subnets:AvailabilityZones[*].SubnetId}'
-
-# Check if subnets are public (should have kubernetes.io/role/elb: 1)
-aws ec2 describe-subnets --region {region} --subnet-ids {subnet-id} \
-  --query 'Subnets[*].Tags[?Key==`kubernetes.io/role/elb`]'
-```
-
-**Fix**:
-1. Identify public subnets:
-```bash
-aws ec2 describe-subnets --region {region} \
-  --filters "Name=vpc-id,Values={vpc-id}" "Name=tag:kubernetes.io/role/elb,Values=1"
-```
-
-2. Update IngressClassParams with public subnet IDs:
 ```yaml
-apiVersion: eks.amazonaws.com/v1
-kind: IngressClassParams
+apiVersion: v1
+kind: ServiceAccount
 metadata:
-  name: alb
-spec:
-  scheme: internet-facing
-  subnets:
-    ids:
-      - {public-subnet-1}
-      - {public-subnet-2}
+  name: {app-name}-sa
+  namespace: {namespace}
+  annotations:
+    eks.amazonaws.com/role-arn: arn:aws:iam::{account}:role/{app-name}-irsa-role
+  labels:
+    app: {app-name}
+---
+# Corresponding IAM Role (Terraform)
+resource "aws_iam_role" "irsa_role" {
+  name = "{app-name}-irsa-role"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Action = "sts:AssumeRoleWithWebIdentity"
+        Effect = "Allow"
+        Principal = {
+          Federated = "arn:aws:iam::{account}:oidc-provider/{oidc-provider}"
+        }
+        Condition = {
+          StringEquals = {
+            "{oidc-provider}:sub": "system:serviceaccount:{namespace}:{app-name}-sa"
+            "{oidc-provider}:aud": "sts.amazonaws.com"
+          }
+        }
+      }
+    ]
+  })
+
+  tags = var.tags
+}
 ```
 
-3. Delete and recreate Ingress to pick up new configuration:
-```bash
-kubectl delete ingress {ingress-name} -n {namespace}
-kubectl apply -f ingress.yaml
-```
+### Step 3.4: Security Validation (Critical)
 
-### Issue 7: EKS Auto Mode vs Traditional Controller Confusion
+**Validate all generated manifests:**
 
-**Problem**: Ingress created with traditional annotations but ALB not provisioned.
-
-**Symptoms**:
-- Ingress shows no ADDRESS
-- No ALB created in AWS console
-- Events show no controller activity
-
-**Diagnosis**:
-```bash
-# Check if EKS Auto Mode is enabled
-kubectl get crd ingressclassparams.eks.amazonaws.com
-
-# Check available ingress classes
-kubectl get ingressclass
-
-# Check for traditional AWS Load Balancer Controller
-kubectl get deployment -n kube-system aws-load-balancer-controller
-```
-
-**Fix**: Convert to EKS Auto Mode configuration (see Step 7d: Configuration Migration Guide)
-
-### Issue 8: Missing IngressClass or IngressClassParams
-
-**Problem**: Ingress created but no ALB provisioned in EKS Auto Mode.
-
-**Symptoms**:
-- Ingress shows `ingressClassName: alb` but no ADDRESS
-- No ALB created
-- Missing IngressClass or IngressClassParams resources
-
-**Fix**:
-1. Create IngressClassParams:
-```yaml
-apiVersion: eks.amazonaws.com/v1
-kind: IngressClassParams
-metadata:
-  name: alb
-spec:
-  scheme: internet-facing
-  subnets:
-    ids: [{public-subnet-ids}]
-```
-
-2. Create IngressClass:
-```yaml
-apiVersion: networking.k8s.io/v1
-kind: IngressClass
-metadata:
-  name: alb
-spec:
-  controller: eks.amazonaws.com/alb
-  parameters:
-    apiGroup: eks.amazonaws.com
-    kind: IngressClassParams
-    name: alb
-```
-
-3. Apply resources and recreate Ingress
-
-## Best Practices
-
-1. **Always validate before deploying**: Use EKS MCP validation
-2. **Check prerequisites**: Verify required controllers are installed
-3. **Use namespaces**: Organize resources by environment
-4. **Set resource limits**: Prevent resource exhaustion
-5. **Use External Secrets**: For production secret management
-6. **Enable IRSA**: For secure AWS access from pods
-7. **Configure health checks**: Match ECS health check configuration
-8. **Use proper labels**: Consistent labeling for observability
-
-### EKS Auto Mode Specific Best Practices
-
-9. **Detect ALB Controller Type Early**: Always check if cluster uses EKS Auto Mode vs traditional controller
-   ```bash
-   kubectl get crd ingressclassparams.eks.amazonaws.com
-   ```
-
-10. **Verify Subnet Tags Before ALB Creation**: Ensure proper subnet tagging exists
-    ```bash
-    # For internet-facing ALBs
-    aws ec2 describe-subnets --filters "Name=tag:kubernetes.io/role/elb,Values=1"
+```python
+# Security Validation Function
+def validate_kubernetes_security(manifests):
+    """Validate Kubernetes manifests for security compliance"""
     
-    # For internal ALBs  
-    aws ec2 describe-subnets --filters "Name=tag:kubernetes.io/role/internal-elb,Values=1"
-    ```
+    security_checks = {
+        'no_root_user': check_non_root_security_context(manifests),
+        'readonly_filesystem': check_readonly_root_filesystem(manifests),
+        'no_privileged_containers': check_no_privilege_escalation(manifests),
+        'secrets_by_reference': validate_external_secrets(manifests),
+        'no_secret_values': scan_manifests_for_secret_values(manifests),
+        'resource_limits_set': validate_resource_limits(manifests),
+        'security_context_set': validate_security_contexts(manifests),
+        'irsa_configured': validate_irsa_annotations(manifests)
+    }
+    
+    # Fail if any security check fails
+    failed_checks = [check for check, passed in security_checks.items() if not passed]
+    if failed_checks:
+        raise SecurityError(f"Security validation failed: {failed_checks}")
+    
+    return True
+```
 
-11. **Use IngressClassParams for ALB Configuration**: Move all ALB-specific configuration from Ingress annotations to IngressClassParams
-    - Scheme (internet-facing/internal)
-    - Subnet selection
-    - Certificate ARNs
-    - Custom tags
+**🚨 User Approval Gate**: Review generated manifests and approve before deployment.
 
-12. **Create Reusable IngressClass Resources**: Define IngressClass once per cluster, reference from multiple Ingress resources
+## Phase 4: Deployment and Validation
 
-13. **Test ALB Connectivity from Multiple Sources**: 
-    - External (internet) connectivity for internet-facing ALBs
-    - Internal (cluster/VPC) connectivity for internal ALBs
-    - Health check endpoints specifically
+### Step 4.1: Pre-Deployment Validation
 
-14. **Monitor ALB Provisioning Time**: EKS Auto Mode ALB provisioning typically takes 3-5 minutes
-    ```bash
-    kubectl get ingress -w  # Watch for ADDRESS field population
-    ```
+**Comprehensive validation using EKS MCP server:**
 
-15. **Use Proper API Versions**: Always use `eks.amazonaws.com/v1` for EKS Auto Mode resources, not `elbv2.k8s.aws/v1beta1`
+```bash
+# Pre-deployment checks
+# - Kubernetes manifest validation (syntax, best practices)
+# - RBAC and ServiceAccount validation
+# - Network policy and security group verification
+# - External Secrets Operator availability
+# - IRSA configuration validation
+```
 
-16. **Plan for Configuration Migration**: When migrating from traditional controller to EKS Auto Mode, prepare conversion scripts for annotation-to-IngressClassParams migration
+### Step 4.2: Phased Deployment Strategy
 
-## Example Transformation
+**Deploy with monitoring and rollback capability:**
 
-**Input**: ECS Service "api-service" in cluster "prod-cluster"
+```bash
+# Deployment phases:
+# 1. Deploy External Secrets Operator (if not present)
+# 2. Create namespace and RBAC resources
+# 3. Deploy ServiceAccount with IRSA configuration
+# 4. Deploy External Secrets and validate secret creation
+# 5. Deploy application with minimal replicas
+# 6. Validate functionality and health checks
+# 7. Deploy Ingress and configure load balancer
+# 8. Scale to full capacity
+# 9. Update DNS/routing (if applicable)
+```
 
-**Generated Files**:
-- `output/default/deployment.yaml` - Deployment with 3 replicas
-- `output/default/service.yaml` - ClusterIP Service on port 80
-- `output/default/ingress.yaml` - ALB Ingress with HTTPS
-- `output/default/external-secret.yaml` - ExternalSecret for DB credentials
-- `output/default/serviceaccount.yaml` - ServiceAccount with IRSA
+### Step 4.3: Post-Deployment Validation
 
-**Validation**: All manifests validated successfully, ALB Controller detected
+**Comprehensive validation with user approval:**
 
-**Deployment**: Applied in order, pods running, ALB endpoint: `https://api.example.com`
+```markdown
+# Validation Checklist
 
-## Next Steps
+## Functional Validation
+- [ ] Pods starting successfully
+- [ ] Health checks passing (liveness and readiness)
+- [ ] Service endpoints accessible
+- [ ] Ingress routing working correctly
+- [ ] External service integrations functioning
 
-After successful transformation:
-1. Review generated manifests
-2. Commit to version control
-3. Test in development environment
-4. Update CI/CD pipelines
-5. Plan production migration
-6. Monitor application performance
-7. Decommission ECS resources (after validation)
+## Security Validation
+- [ ] Pods running as non-root user
+- [ ] Security contexts properly configured
+- [ ] External Secrets creating secrets successfully
+- [ ] IRSA authentication working
+- [ ] Network policies enforced (if configured)
+
+## Performance Validation
+- [ ] Resource utilization within expected ranges
+- [ ] Response times comparable to ECS deployment
+- [ ] Auto-scaling policies working (HPA/VPA)
+- [ ] Cluster autoscaler functioning
+
+## Operational Validation
+- [ ] Logging and monitoring configured
+- [ ] Prometheus metrics available
+- [ ] Alerting rules configured
+- [ ] Backup and disaster recovery tested
+```
+
+**🚨 Final User Approval**: Confirm migration success and approve completion.
+
+## Security Best Practices
+
+### Secret Management
+- **Use External Secrets Operator** for dynamic secret management
+- **Never embed secret values** in Kubernetes manifests
+- **Always use reference-only approach** with ARNs and parameter names
+- **Validate all manifests** to ensure no secret values are exposed
+
+### Pod Security
+- **Run containers as non-root** users (UID 1001 recommended)
+- **Enable read-only root filesystem** where possible
+- **Drop all capabilities** and use minimal privileges
+- **Set resource limits** to prevent resource exhaustion
+
+### Network Security
+- **Use AWS VPC CNI** with security groups per pod
+- **Deploy in private subnets** with NAT gateway for egress
+- **Configure Network Policies** for micro-segmentation
+- **Use AWS Load Balancer Controller** with WAF integration
+
+### IRSA Best Practices
+- **One ServiceAccount per application** with least privilege IAM role
+- **Use OIDC provider** for secure token exchange
+- **Validate IRSA configuration** before deployment
+- **Monitor IAM role usage** and permissions
+
+## Rollback Procedures
+
+### Immediate Rollback Triggers
+- Pod startup failures or crash loops
+- Health check failures exceeding threshold
+- Performance degradation beyond acceptable limits
+- Security policy violations detected
+- User-initiated rollback request
+
+### Rollback Steps
+1. **Traffic Routing**: Redirect traffic back to ECS (if still running)
+2. **Pod Scaling**: Scale Kubernetes deployment to zero
+3. **Resource Cleanup**: Remove Kubernetes resources if needed
+4. **Validation**: Confirm ECS functionality restored
+5. **Investigation**: Analyze failure causes for future improvement
+
+## MCP Server Integration
+
+### ECS MCP Server Usage
+- **Discovery**: Inventory existing ECS services and task definitions
+- **Analysis**: Security posture and performance assessment
+- **Configuration**: Extract container and networking specifications
+- **Validation**: ECS best practices and compliance checking
+
+### EKS MCP Server Usage
+- **Architecture**: Optimal Kubernetes configuration recommendations
+- **Generation**: Deployment, Service, and Ingress manifest creation
+- **Validation**: Security and best practices compliance
+- **Deployment**: Guided deployment with health monitoring
+- **Optimization**: Performance tuning and resource optimization
+
+## Success Criteria
+
+### Migration Complete When:
+- [ ] All workloads successfully running on EKS
+- [ ] Performance meets or exceeds ECS baseline
+- [ ] Security posture maintained or improved
+- [ ] External Secrets Operator managing all secrets
+- [ ] IRSA authentication working for all services
+- [ ] Ingress and load balancing functional
+- [ ] Monitoring and alerting fully operational
+- [ ] User acceptance testing passed
+- [ ] Documentation and runbooks updated
+- [ ] Team trained on Kubernetes operations
+- [ ] Rollback procedures validated
+
+---
+
+**Remember**: This migration handles sensitive infrastructure and secrets. Always follow the structured workflow, security requirements, and approval gates to ensure safe, compliant operations.
